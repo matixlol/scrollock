@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# T3 Code runs as a system service, which can't see the signing keychains; this helper can.
+with_keychains="$HOME/.local/bin/with-keychains"
+if [[ -z "${WITH_KEYCHAINS:-}" && -x "$with_keychains" ]]; then exec "$with_keychains" "$BASH" "$0" "$@"; fi
 
 ROOT="$(dirname "$(dirname "$(realpath "$0")")")"
 TEAM_ID="${APPLE_TEAM_ID:-BQ7842UUHJ}"
