@@ -195,6 +195,33 @@ function xPostPage(app) {
   const row = (index, content) => `<li data-index="${index}">${content}</li>`;
   return `${style}<div id="app"><main><div><div id="urt:conversation:20:1"><ul>${row(0, post(10, "carol", "Question"))}${row(1, '<div data-navigation-stop tabindex="-1" id="post-20"><article>@Alice<div>See <a href="/bob/status/5">this</a></div><a href="/Alice/status/20">Now</a></article></div>')}${row(2, '<div id="composer">Post your reply</div>')}${row(3, `<div>${post(21, "Alice", "Her thread")}</div>`)}${row(4, `<div>${post(30, "bob", "A comment")}${post(31, "Alice", "Her answer")}</div>`)}${row(5, `<div>${post(40, "dave", "Another comment")}</div>`)}${row(6, '<button id="more">Show replies</button>')}${row(7, `<div><div id="discover"><h2>Discover more</h2></div>${post(50, "Alice", "Recommended")}</div>`)}</ul></div></div></main><aside><div><div><div><form role="search"><input aria-label="Sidebar search" /></form></div><section id="news"><a href="/i/trending/1">Today's News</a></section><section id="trending"><a href="/explore">Show more</a></section></div></div></aside></div>`;
 }
+// Alice's profile, with one of her posts and one by Bob that she reposted. The
+// section also holds her name and tabs, which must not disappear with the posts.
+function xProfilePage(app) {
+  const post = (id, handle) => {
+    const article = `<article>@${handle}<div>Post ${id}</div><a href="/${handle}/status/${id}"><time>Now</time></a></article>`;
+    return app === "new"
+      ? `<li data-index="${id}"><div data-href="/${handle}/status/${id}" id="post-${id}">${article}</div></li>`
+      : `<div data-testid="cellInnerDiv" id="post-${id}">${article}</div>`;
+  };
+  const posts = post(20, "Alice") + post(30, "bob");
+  const header = `<h2 id="name">Alice</h2><div role="tablist" id="tabs"><a role="tab" href="/Alice/media">Media</a></div>`;
+  const main =
+    app === "new"
+      ? `<section aria-labelledby="name">${header}<div id="urt:user:1"><ul>${posts}</ul></div></section>`
+      : `<div data-testid="primaryColumn">${header}<section role="region">${posts}</section></div>`;
+  return `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>X profile fixture</title><style>body{margin:0;font:16px system-ui}ul{margin:0;padding:0;list-style:none}article{padding:16px}</style><div id="app"><main>${main}</main></div>`;
+}
+// Alice's channel, next to the home feed that YouTube is about to remove.
+function youtubeChannelPage(host) {
+  const header = `<h1 id="name">Alice</h1><div id="tabs"><a href="/@alice/videos">Videos</a></div>`;
+  const videos = `<a href="/watch?v=1">A video</a>`;
+  return `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Channel fixture</title><style>body{margin:0;font:16px system-ui}</style>${
+    host.startsWith("m.")
+      ? `<ytm-browse><div class="tab-content" tab-identifier="FEwhat_to_watch"><div class="rich-grid-renderer-contents" id="home">${videos}</div></div></ytm-browse><ytm-browse>${header}<div class="tab-content" tab-title="Home"><ytm-section-list-renderer id="videos">${videos}</ytm-section-list-renderer></div></ytm-browse>`
+      : `<ytd-browse page-subtype="home" id="home">${videos}</ytd-browse><ytd-browse page-subtype="channels">${header}<ytd-two-column-browse-results-renderer id="videos">${videos}</ytd-two-column-browse-results-renderer></ytd-browse>`
+  }`;
+}
 // A post or video by Alice with her own comment and others'.
 function commentsPage(host, layout) {
   const style = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Comments fixture</title><style>body{margin:0;font:16px system-ui}ul{margin:0;padding:0;list-style:none}a{margin-right:8px}</style>`;
@@ -318,6 +345,16 @@ try {
           contentType: "text/html",
           body: xPostPage(searchParams.get("app")),
         });
+      if (host.includes("x.com") && pathname === "/Alice")
+        return route.fulfill({
+          contentType: "text/html",
+          body: xProfilePage(searchParams.get("app")),
+        });
+      if (host.includes("youtube.com") && pathname === "/@alice")
+        return route.fulfill({
+          contentType: "text/html",
+          body: youtubeChannelPage(host),
+        });
       if (searchParams.has("comments"))
         return route.fulfill({
           contentType: "text/html",
@@ -429,6 +466,36 @@ try {
     assert.equal(await linkedPost.locator("#feed").isVisible(), false);
   }
   await linkedPost.close();
+  const channelPage = await context.newPage();
+  for (const host of ["www", "m"]) {
+    await channelPage.goto(`https://${host}.youtube.com/@alice`);
+    await eventually(
+      () => channelPage.locator("#scrollock-gate").isVisible(),
+      host + " channel notice",
+    );
+    for (const id of ["name", "tabs"])
+      assert.equal(await channelPage.locator("#" + id).isVisible(), true, id);
+    await channelPage.screenshot({
+      path: join(artifacts, `youtube-channel-${host}.png`),
+    });
+    // The old page is still there after the address changes to a video.
+    for (const path of ["/@alice", "/watch?v=1"]) {
+      await channelPage.evaluate((path) => {
+        history.pushState({}, "", path);
+        document.body.append(document.createElement("progress"));
+      }, path);
+      await channelPage.evaluate(
+        () => new Promise((ok) => setTimeout(ok, 600)),
+      );
+      for (const id of ["home", "videos"])
+        assert.equal(
+          await channelPage.locator("#" + id).isVisible(),
+          false,
+          `${host} ${id} hidden on ${path}`,
+        );
+    }
+  }
+  await channelPage.close();
   const commentPages = [
     {
       name: "instagram-list",
@@ -548,6 +615,42 @@ try {
   await xPost.reload();
   await xPost.evaluate(() => new Promise((ok) => setTimeout(ok, 600)));
   assert.equal(await xPost.locator("#post-30").isVisible(), true);
+  // X changes the address before it replaces the page. The posts of the page
+  // being left must stay hidden, and not count as part of the opened post.
+  for (const app of ["old", "new"]) {
+    await xPost.goto("https://x.com/Alice?app=" + app);
+    await eventually(
+      () => xPost.locator("#scrollock-gate").isVisible(),
+      app + " profile notice",
+    );
+    for (const id of ["name", "tabs"])
+      assert.equal(await xPost.locator("#" + id).isVisible(), true, app + id);
+    for (const id of ["post-20", "post-30"])
+      assert.equal(await xPost.locator("#" + id).isVisible(), false, app + id);
+    await xPost.screenshot({ path: join(artifacts, `x-profile-${app}.png`) });
+    await xPost.evaluate(() => {
+      history.pushState({}, "", "/Alice/status/20" + location.search);
+      document.body.append(document.createElement("progress"));
+    });
+    await xPost.evaluate(() => new Promise((ok) => setTimeout(ok, 600)));
+    for (const id of ["post-20", "post-30"])
+      assert.equal(
+        await xPost.locator("#" + id).isVisible(),
+        false,
+        `${app} ${id} stays hidden while the next page loads`,
+      );
+    await xPost.evaluate(async () => {
+      const html = await (await fetch(location.href)).text();
+      const next = new DOMParser().parseFromString(html, "text/html");
+      document.querySelector("main").replaceWith(next.querySelector("main"));
+    });
+    await eventually(
+      () => xPost.locator("#post-20").isVisible(),
+      app + " opened post appears",
+    );
+    assert.equal(await xPost.locator("#post-31").isVisible(), true);
+    assert.equal(await xPost.locator("#post-30").isVisible(), false);
+  }
   await xPost.close();
   await pages.x.screenshot({
     path: join(artifacts, "scrollock-feed-paused.png"),
@@ -781,6 +884,11 @@ try {
     );
     assert.equal(await unlockedPost.locator("#scrollock-gate").count(), 0);
     assert.equal(await unlockedPost.locator("#trending").isVisible(), true);
+    await unlockedPost.goto("https://x.com/Alice?app=" + app);
+    await eventually(
+      () => unlockedPost.locator("#post-30").isVisible(),
+      "a break shows profile posts",
+    );
   }
   await unlockedPost.close();
   assert.equal(await pages.instagram.locator("#feed").isVisible(), false);
@@ -845,6 +953,15 @@ try {
       () => pages[site].locator("html[data-scrollock-unlocked]").count(),
       site + " unlock",
     );
+  }
+  for (const host of ["www", "m"]) {
+    const page = await context.newPage();
+    await page.goto(`https://${host}.youtube.com/@alice`);
+    await eventually(
+      () => page.locator("#videos").isVisible(),
+      host + " break shows channel videos",
+    );
+    await page.close();
   }
   for (const { name, url } of commentPages) {
     const page = await context.newPage();

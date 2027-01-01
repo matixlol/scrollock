@@ -25,6 +25,10 @@ html:not([data-scrollock-unlocked])
   ) {
   display: none !important;
 }
+/* Home stays hidden on every route: X opens the post composer over it. */
+html:not([data-scrollock-unlocked]) main [id^="urt:home:"] {
+  display: none !important;
+}
 html:not([data-scrollock-unlocked]) [data-scrollock-feed] {
   display: none !important;
 }
@@ -45,6 +49,27 @@ html:not([data-scrollock-unlocked]) li[data-index][data-scrollock-feed] {
   from {
     max-height: 2px;
   }
+}
+/* YouTube changes the address before it replaces the page, so feeds are hidden by
+   what they are, not only by route. Channel names and tabs stay. */
+html:not([data-scrollock-unlocked])
+  :is(
+    ytd-browse:is(
+      [page-subtype="home"],
+      [page-subtype="subscriptions"],
+      [page-subtype="history"],
+      [page-subtype="trending"]
+    ),
+    ytd-browse[page-subtype="channels"] ytd-two-column-browse-results-renderer,
+    .tab-content[tab-identifier^="FE"]
+      :is(.rich-grid-renderer-contents, ytm-section-list-renderer),
+    ytm-browse .tab-content[tab-title]:not([tab-title=""])
+  ) {
+  display: none !important;
+}
+html:not([data-scrollock-unlocked], [data-scrollock-short])
+  :is(ytd-shorts, ytm-shorts, shorts-page) {
+  display: none !important;
 }
 /* YouTube comments: the preview that opens them, replies, and the loader for
    further pages. content.js hides the comments themselves. */

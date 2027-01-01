@@ -101,12 +101,14 @@
   // Keep the site shell, navigation and search controls intact. Never fall back
   // to hiding body/main when a site changes its feed markup.
   const feeds = {
-    x: '[data-testid="primaryColumn"] section[role="region"], [data-testid="primaryColumn"] [data-testid="cellInnerDiv"], main section[aria-labelledby], main [id^="urt:"]',
+    x: '[data-testid="primaryColumn"] section[role="region"], [data-testid="primaryColumn"] [data-testid="cellInnerDiv"], main section[aria-labelledby], main [id^="urt:"], main li[data-index], main [data-href*="/status/"]',
     instagram:
       'main > :nth-child(1) > div[style], main article, main div:has(> div > div > a[href^="/p/"]), section > main div.xw7yly9 > div.xmnaoh6',
     youtube:
       "ytd-browse, ytd-shorts, ytm-shorts, shorts-page, ytm-reel-video-renderer, .rich-grid-renderer-contents, ytm-browse ytm-section-list-renderer",
   };
+  const youtubeChannel =
+    'ytd-browse[page-subtype="channels"] ytd-two-column-browse-results-renderer, ytm-browse .tab-content[tab-title], ytm-browse .rich-grid-renderer-contents, ytm-browse ytm-section-list-renderer';
   // Signed out, Instagram's home route is a landing page in a <main> article
   // with the log in button. Feed posts always link to their author; the
   // landing page has no links, so it stays usable.
@@ -114,6 +116,51 @@
     site === "instagram" &&
     element.matches("article") &&
     !element.querySelector("a[href]");
+  // A profile's name and tabs stay, even if X puts them next to the posts.
+  const profileHeader = (element) =>
+    site === "x" &&
+    ScrollockRules.xProfile(location.pathname) &&
+    element.querySelector('[role="tablist"]');
+  // X changes the address before it replaces the page. Until it does, posts of
+  // the page being left must not be judged by the rules of the new one: what was
+  // hidden stays hidden, and none of it counts as part of an opened post.
+  let page;
+  let previous = { posts: new Map(), targets: new Set() };
+  let leaving = previous;
+  const postKey = (article) =>
+    [
+      article.closest('[tabindex="-1"]') ? "opened" : "",
+      article.closest("[data-href]")?.getAttribute("data-href"),
+      article.querySelector('a[href*="/status/"]')?.getAttribute("href"),
+    ].join(" ");
+  const fromLeavingPage = (element) =>
+    [element, ...element.querySelectorAll("article")].some((article) =>
+      leaving.posts.has(article),
+    );
+  function trackLeavingPage() {
+    const post = ScrollockRules.xPost(location.pathname);
+    // The photo viewer and the page behind it are on screen together.
+    if (!post?.viewer && location.pathname !== page) {
+      if (page) leaving = previous;
+      page = location.pathname;
+    }
+    for (const [article, key] of leaving.posts)
+      if (!article.isConnected || postKey(article) !== key)
+        leaving.posts.delete(article);
+    // X can reuse a post's element on the next page, so once the opened post is
+    // there, the page has been replaced.
+    if (
+      post &&
+      leaving.posts.size &&
+      [...document.querySelectorAll('main [tabindex="-1"]')].some(
+        (element) =>
+          element.matches("article, :has(> article)") &&
+          element.querySelector(`a[href*="/status/${post.id}"]`) &&
+          !fromLeavingPage(element),
+      )
+    )
+      leaving.posts.clear();
+  }
   // Comments on an X post. X serves two web apps: the older one has a
   // cellInnerDiv per post, the 2026 one a list row per post or reply group.
   const embed = '[data-slot="embedded-tweet-frame"]';
@@ -159,7 +206,9 @@
       ...document.querySelectorAll(
         `${old} [data-testid="cellInnerDiv"], ${scope} [id^="urt:conversation:"] > ul > li[data-index]`,
       ),
-    ].map((element) => ({ element, posts: postsIn(element) }));
+    ]
+      .filter((element) => !fromLeavingPage(element))
+      .map((element) => ({ element, posts: postsIn(element) }));
     // X unmounts rows that scroll away, including the opened post. Remember what
     // was above it, so that what is above those posts is recognized too.
     const last = rows.findLastIndex(({ posts }) =>
@@ -315,17 +364,26 @@
     const selector =
       site === "instagram" && /^\/reels?(?:\/|$)/.test(location.pathname)
         ? "main > div"
-        : feeds[site];
+        : site === "youtube" && ScrollockRules.youtubeChannel(location.pathname)
+          ? youtubeChannel
+          : feeds[site];
+    if (site === "x") trackLeavingPage();
     const comments = !unlocked && !blocked && commentTargets();
     const targets =
       comments?.targets ||
       new Set(
         blocked && selector
           ? [...document.querySelectorAll(selector)].filter(
-              (element) => element !== gate && !signedOutLanding(element),
+              (element) =>
+                element !== gate &&
+                !signedOutLanding(element) &&
+                !profileHeader(element),
             )
           : [],
       );
+    if (!unlocked && leaving.posts.size)
+      for (const element of leaving.targets)
+        if (fromLeavingPage(element)) targets.add(element);
     document.querySelectorAll("[data-scrollock-feed]").forEach((element) => {
       if (!targets.has(element)) element.removeAttribute("data-scrollock-feed");
     });
@@ -333,13 +391,23 @@
       if (!element.hasAttribute("data-scrollock-feed"))
         element.setAttribute("data-scrollock-feed", "");
     });
+    if (site === "x")
+      previous = {
+        posts: new Map(
+          [...document.querySelectorAll("main article")].map((article) => [
+            article,
+            postKey(article),
+          ]),
+        ),
+        targets: new Set(unlocked ? [] : targets),
+      };
     // Put the notice before the outermost feed target, so it is never inside
     // hidden content, or right below the opened post. X's list of comments can
     // be many screens long, even while they are hidden.
     const opened = comments && comments.opened;
     const first =
-      !(comments && site === "x") &&
-      (comments?.before ||
+      (blocked || (comments && site !== "x")) &&
+      ((comments && comments.before) ||
         [...targets].find(
           (element) => !element.parentElement.closest("[data-scrollock-feed]"),
         ));
