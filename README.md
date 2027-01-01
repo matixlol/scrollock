@@ -21,9 +21,9 @@ To update Chrome without losing your Telegram connection:
 
 ## What it does
 
-- **X / Twitter:** blocks Home and Explore timelines plus sidebar news and trends. Search stays accessible.
-- **Instagram:** blocks Home, Explore, and Reels.
-- **YouTube:** blocks Home, feed pages (including subscriptions), Shorts, and supported recommendation containers beside videos.
+- **X / Twitter:** blocks Home, Explore and trending story pages, the sidebar's news, trends and suggestions on every page, and comments under posts. The opened post, the posts it replies to, and its author's own thread and comments stay visible. Search stays accessible.
+- **Instagram:** blocks Home, Explore, and Reels, and comments under posts and reels, except the author's.
+- **YouTube:** blocks Home, feed pages (including subscriptions), Shorts, supported recommendation containers beside videos, and comments. On the desktop site, comments by the channel itself stay visible if they are on the first page, such as a pinned one; replies are hidden. The mobile site hides all comments.
 - Direct messages, profiles, normal post links, individual Instagram Reel links, X search, and YouTube watch/search pages remain accessible. A YouTube Short opened from a link or the address bar plays, but swiping, scrolling, arrow keys and the next/previous buttons cannot move to other shorts, and any short the player advances to is blocked.
 - A break applies to that site across tabs in the same browser. Reloading a page or closing the popup does not reset the deadline. Repeated unlock requests reuse the active deadline; another break after expiry sends another report.
 - A Telegram unblock-intent report must succeed before an unlock is granted. Manual locking takes effect without sending another report.
@@ -176,6 +176,7 @@ Coverage includes signed login validation/replay, group membership rejection, pr
 ### Real-device release checklist
 
 - Test current signed-in desktop sites and mobile Safari sites, not just fixtures.
+- On X, open a long thread with many comments, on both the desktop and mobile sites. Confirm that only the author's posts show, without blank gaps, and that scrolling finds their later comments.
 - Confirm Home/Explore/Reels/Shorts/feed pages are blocked; direct messages and Instagram post/individual Reel links (including shared links with query parameters) are accessible. Navigate from a blocked feed to a post and back, and confirm the post is restored and the feed relocks.
 - Complete real Telegram login as a member; reject a nonmember.
 - Unlock each site; confirm one real group intent report with its duration and reason, and no browsing-activity or lock reports.

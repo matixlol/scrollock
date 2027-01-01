@@ -181,6 +181,43 @@ async function submitPopupForm(popup, site, minutes, reason) {
   await popup.locator("#reason").fill(reason);
   await popup.locator("#reason").press("Enter");
 }
+// Alice's post 20 answers Carol's post 10. Below it are her thread, a comment,
+// a comment she answered, and recommended posts. X serves two web apps: the
+// older one has data-testid attributes, the 2026 one lists of data-href posts.
+function xPostPage(app) {
+  const style = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>X post fixture</title><style>body{margin:0;font:16px system-ui}#app{display:flex}main{flex:1}ul{margin:0;padding:0;list-style:none}article{padding:16px;border-bottom:1px solid #ddd}aside,[data-testid=sidebarColumn]{width:120px}</style>`;
+  const old = (id, handle, text, attributes = 'tabindex="0"') =>
+    `<div data-testid="cellInnerDiv"><div><article data-testid="tweet" ${attributes} id="post-${id}"><div data-testid="User-Name">@${handle}</div><div>${text}</div><a href="/${handle}/status/${id}"><time>Now</time></a></article></div></div>`;
+  if (app !== "new")
+    return `${style}<div id="app"><main><div data-testid="primaryColumn"><section role="region"><div>${old(10, "carol", "Question")}${old(20, "Alice", 'See <a href="https://x.com/bob/status/5">this</a>', 'tabindex="-1"')}<div data-testid="cellInnerDiv" id="composer">Post your reply</div>${old(21, "Alice", "Her thread")}${old(30, "bob", "A comment")}${old(31, "Alice", "Her answer")}${old(40, "dave", "Another comment")}<div data-testid="cellInnerDiv" id="more"><button>Show replies</button></div><div data-testid="cellInnerDiv" id="discover"><h2>Discover more</h2></div>${old(50, "Alice", "Recommended")}</div></section></div><div data-testid="sidebarColumn"><div aria-label="Trending"><div><div><form role="search"><input aria-label="Sidebar search" /></form></div><div id="news">Today's News</div><section role="region" id="trending">What's happening</section></div></div></div></main></div>`;
+  const post = (id, handle, text) =>
+    `<div data-navigation-stop tabindex="0" data-href="/${handle}/status/${id}" id="post-${id}"><article>@${handle}<div>${text}</div></article></div>`;
+  const row = (index, content) => `<li data-index="${index}">${content}</li>`;
+  return `${style}<div id="app"><main><div><div id="urt:conversation:20:1"><ul>${row(0, post(10, "carol", "Question"))}${row(1, '<div data-navigation-stop tabindex="-1" id="post-20"><article>@Alice<div>See <a href="/bob/status/5">this</a></div><a href="/Alice/status/20">Now</a></article></div>')}${row(2, '<div id="composer">Post your reply</div>')}${row(3, `<div>${post(21, "Alice", "Her thread")}</div>`)}${row(4, `<div>${post(30, "bob", "A comment")}${post(31, "Alice", "Her answer")}</div>`)}${row(5, `<div>${post(40, "dave", "Another comment")}</div>`)}${row(6, '<button id="more">Show replies</button>')}${row(7, `<div><div id="discover"><h2>Discover more</h2></div>${post(50, "Alice", "Recommended")}</div>`)}</ul></div></div></main><aside><div><div><div><form role="search"><input aria-label="Sidebar search" /></form></div><section id="news"><a href="/i/trending/1">Today's News</a></section><section id="trending"><a href="/explore">Show more</a></section></div></div></aside></div>`;
+}
+// A post or video by Alice with her own comment and others'.
+function commentsPage(host, layout) {
+  const style = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Comments fixture</title><style>body{margin:0;font:16px system-ui}ul{margin:0;padding:0;list-style:none}a{margin-right:8px}</style>`;
+  if (host.includes("instagram")) {
+    const comment = (id, handle, tag, reply = "") =>
+      `<${tag} id="c-${id}"><div><a href="/${handle}/">${handle}</a>Comment ${id}<div><a href="/p/Post1/c/${id}/${reply}"><time>1h</time></a><button>Reply</button></div></div></${tag}>`;
+    const rows = (tag) =>
+      `${comment(1, "bob", tag)}${comment(2, "alice", tag)}${comment(3, "dave", tag)}<${tag} id="loader">Loading</${tag}>`;
+    const caption = `<a href="/alice/">alice</a>The caption mentions <a href="/bob/">bob</a>`;
+    if (layout === "list")
+      return `${style}<main><article><div><a href="/tagged/">tagged</a></div><header><a href="/alice/">alice</a></header><ul><li id="caption"><h2>${caption}</h2><time>2h</time></li>${rows("li")}</ul><section id="actions"><button>Like</button></section><a href="/p/Post1/"><time>2h</time></a><form id="composer"><textarea></textarea></form></article></main>`;
+    const body =
+      layout === "single"
+        ? `<div>${comment(1, "bob", "div")}</div>`
+        : rows("div");
+    return `${style}<main>Profile</main><div role="dialog"><button id="close">Close</button><div><div id="caption">${caption}<a href="/p/Post1/"><time>2h</time></a></div><div>${body}</div><section id="actions"><button>Like</button></section><div id="composer"><textarea></textarea></div></div></div>`;
+  }
+  if (host.startsWith("m."))
+    return `${style}<div id="video">Video</div><ytm-item-section-renderer><ytm-comments-entry-point-header-renderer id="c-1">A comment</ytm-comments-entry-point-header-renderer></ytm-item-section-renderer>`;
+  const thread = (id, handle) =>
+    `<ytd-comment-thread-renderer id="c-${id}"><ytd-comment-view-model><a id="author-text" href="/@${handle}">@${handle}</a>Comment ${id}</ytd-comment-view-model><div id="replies">Replies</div></ytd-comment-thread-renderer>`;
+  return `${style}<div id="video">Video</div><ytd-video-owner-renderer><a href="/@Alice">Alice</a></ytd-video-owner-renderer><div id="comment-teaser">A comment</div><ytd-comments id="comments"><ytd-item-section-renderer><div id="header">3 comments</div><div id="contents">${thread(2, "alice")}${thread(1, "bob")}${thread(3, "dave")}<ytd-continuation-item-renderer id="loader">Loading</ytd-continuation-item-renderer></div></ytd-item-section-renderer></ytd-comments>`;
+}
 try {
   const extension = resolve("dist/chrome");
   context = await chromium.launchPersistentContext(join(temp, "browser"), {
@@ -275,6 +312,17 @@ try {
           : host === "www.youtube.com"
             ? `<header><input aria-label="Search" /></header><ytd-browse id="feed">${feed}</ytd-browse>`
             : `<ytm-browse><header><input aria-label="Search" /></header><div class="rich-grid-renderer-contents" id="feed">${feed}</div></ytm-browse>`;
+      const { pathname, searchParams } = new URL(route.request().url());
+      if (host.includes("x.com") && pathname.includes("/status/"))
+        return route.fulfill({
+          contentType: "text/html",
+          body: xPostPage(searchParams.get("app")),
+        });
+      if (searchParams.has("comments"))
+        return route.fulfill({
+          contentType: "text/html",
+          body: commentsPage(host, searchParams.get("comments")),
+        });
       return route.fulfill({
         contentType: "text/html",
         body: `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Social-site fixture</title><style>body{margin:0;font:16px system-ui}nav,header{padding:16px}nav{display:flex;gap:24px}a{color:#203a30}</style></head><body><div id="app"><nav><a href="/messages">Messages</a><a href="/profile">Profile</a><button onclick="this.textContent='Clicked'">Compose</button></nav>${content}<ytd-watch-next-secondary-results-renderer>Recommended videos</ytd-watch-next-secondary-results-renderer></div></body></html>`,
@@ -381,6 +429,126 @@ try {
     assert.equal(await linkedPost.locator("#feed").isVisible(), false);
   }
   await linkedPost.close();
+  const commentPages = [
+    {
+      name: "instagram-list",
+      url: "https://www.instagram.com/p/Post1/?comments=list",
+      visible: ["caption", "c-2", "actions", "composer"],
+      hidden: ["c-1", "c-3", "loader"],
+    },
+    {
+      name: "instagram-dialog",
+      url: "https://www.instagram.com/alice/p/Post1/?comments=dialog",
+      visible: ["close", "caption", "c-2", "actions", "composer"],
+      hidden: ["c-1", "c-3", "loader"],
+    },
+    {
+      name: "instagram-single",
+      url: "https://www.instagram.com/p/Post1/?comments=single",
+      visible: ["close", "caption", "actions", "composer"],
+      hidden: ["c-1"],
+    },
+    {
+      name: "youtube",
+      url: "https://www.youtube.com/watch?v=abc&comments=1",
+      visible: ["video", "c-2"],
+      hidden: ["c-1", "c-3", "loader", "comment-teaser"],
+    },
+    {
+      name: "youtube-mobile",
+      url: "https://m.youtube.com/watch?v=abc&comments=1",
+      visible: ["video"],
+      hidden: ["c-1"],
+    },
+  ];
+  const commented = await context.newPage();
+  for (const { name, url, visible, hidden } of commentPages) {
+    await commented.goto(url);
+    await eventually(
+      () => commented.locator("#scrollock-gate").isVisible(),
+      name + " comments notice",
+    );
+    for (const id of visible)
+      assert.equal(
+        await commented.locator("#" + id).isVisible(),
+        true,
+        `${name} shows ${id}`,
+      );
+    for (const id of hidden)
+      assert.equal(
+        await commented.locator("#" + id).isVisible(),
+        false,
+        `${name} hides ${id}`,
+      );
+    await commented.screenshot({
+      path: join(artifacts, `comments-${name}.png`),
+    });
+  }
+  await commented.close();
+  // Only the opened post's author is visible below it, in both X web apps.
+  const xPost = await context.newPage();
+  await xPost.setViewportSize({ width: 600, height: 740 });
+  for (const path of [
+    "/Alice/status/20",
+    "/i/status/20",
+    "/Alice/status/20?app=new",
+    "/i/status/20?app=new",
+  ]) {
+    await xPost.goto("https://x.com" + path);
+    await eventually(
+      () => xPost.locator("#scrollock-gate").isVisible(),
+      "comments notice on " + path,
+    );
+    for (const id of ["post-10", "post-20", "composer", "post-21", "post-31"])
+      assert.equal(await xPost.locator("#" + id).isVisible(), true, path + id);
+    for (const id of [
+      "post-30",
+      "post-40",
+      "more",
+      "discover",
+      "post-50",
+      "news",
+      "trending",
+    ])
+      assert.equal(await xPost.locator("#" + id).isVisible(), false, path + id);
+    await xPost
+      .getByRole("textbox", { name: "Sidebar search" })
+      .fill("search stays usable");
+    // X unmounts the opened post when it scrolls away. Posts above it stay.
+    await xPost.evaluate(() => {
+      const row = document
+        .querySelector("#post-20")
+        .closest("li, [data-testid=cellInnerDiv]");
+      const above = row.previousElementSibling.cloneNode(true);
+      above.innerHTML = above.innerHTML
+        .replaceAll("/10", "/9")
+        .replaceAll("post-10", "post-9");
+      row.parentElement.prepend(above);
+      row.remove();
+    });
+    await xPost.evaluate(() => new Promise((ok) => setTimeout(ok, 600)));
+    assert.equal(await xPost.locator("#post-9").isVisible(), true, path);
+    assert.equal(await xPost.locator("#post-30").isVisible(), false, path);
+    await xPost.reload();
+    await eventually(
+      () => xPost.locator("#scrollock-gate").isVisible(),
+      "comments notice after reload",
+    );
+    await xPost.screenshot({
+      path: join(
+        artifacts,
+        `x-comments-${path.includes("new") ? "new" : "old"}.png`,
+      ),
+    });
+  }
+  // A photo opened over a profile or search must not hide the page behind it.
+  await xPost.evaluate(() =>
+    history.pushState({}, "", "/Alice/status/20/photo/1"),
+  );
+  await xPost.reload();
+  await xPost.evaluate(() => new Promise((ok) => setTimeout(ok, 600)));
+  assert.equal(await xPost.locator("#post-30").isVisible(), true);
+  await xPost.close();
   await pages.x.screenshot({
     path: join(artifacts, "scrollock-feed-paused.png"),
   });
@@ -604,6 +772,17 @@ try {
   assert.equal(await pages.x.locator("#feed").isVisible(), true);
   assert.equal(await pages.x.locator("#news").isVisible(), true);
   assert.equal(await pages.x.locator("#trending").isVisible(), true);
+  const unlockedPost = await context.newPage();
+  for (const app of ["old", "new"]) {
+    await unlockedPost.goto("https://x.com/Alice/status/20?app=" + app);
+    await eventually(
+      () => unlockedPost.locator("#post-40").isVisible(),
+      "a break shows comments",
+    );
+    assert.equal(await unlockedPost.locator("#scrollock-gate").count(), 0);
+    assert.equal(await unlockedPost.locator("#trending").isVisible(), true);
+  }
+  await unlockedPost.close();
   assert.equal(await pages.instagram.locator("#feed").isVisible(), false);
   await eventually(
     () =>
@@ -666,6 +845,16 @@ try {
       () => pages[site].locator("html[data-scrollock-unlocked]").count(),
       site + " unlock",
     );
+  }
+  for (const { name, url } of commentPages) {
+    const page = await context.newPage();
+    await page.goto(url);
+    await eventually(
+      () => page.locator("#c-1").isVisible(),
+      name + " break shows comments",
+    );
+    assert.equal(await page.locator("#scrollock-gate").count(), 0, name);
+    await page.close();
   }
   const second = await context.newPage();
   await second.goto("https://www.instagram.com/");

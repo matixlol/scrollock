@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../extension/rules.js";
-const { siteForHost, shortId, blockedRoute } = globalThis.ScrollockRules;
+const { siteForHost, shortId, xPost, instagramPost, blockedRoute } =
+  globalThis.ScrollockRules;
 test("host matching cannot match lookalike domains", () => {
   assert.equal(siteForHost("m.youtube.com"), "youtube");
   assert.equal(siteForHost("evilx.com"), null);
@@ -11,6 +12,8 @@ test("feed routes block but direct links and messaging remain available", () => 
   for (const [site, path] of [
     ["x", "/home"],
     ["x", "/explore"],
+    ["x", "/explore/tabs/news"],
+    ["x", "/i/trending/2007000000000000000"],
     ["instagram", "/"],
     ["instagram", "/reels/"],
     ["youtube", "/"],
@@ -23,12 +26,38 @@ test("feed routes block but direct links and messaging remain available", () => 
     ["x", "/user/status/123"],
     ["x", "/search"],
     ["x", "/search/"],
+    ["x", "/explorer"],
+    ["x", "/i/chat"],
     ["instagram", "/direct/inbox/"],
     ["instagram", "/p/abc/"],
     ["youtube", "/watch"],
     ["youtube", "/results"],
   ])
     assert.equal(blockedRoute(site, path), false, site + path);
+});
+test("X post pages are recognized, but not the lists about a post", () => {
+  const post = { handle: "alice", id: "123", viewer: false };
+  assert.deepEqual(xPost("/alice/status/123"), post);
+  assert.deepEqual(xPost("/alice/status/123/"), post);
+  assert.deepEqual(xPost("/i/web/status/123"), { ...post, handle: "i" });
+  assert.deepEqual(xPost("/alice/status/123/photo/1"), {
+    ...post,
+    viewer: true,
+  });
+  for (const path of ["/alice", "/alice/status/123/quotes", "/home"])
+    assert.equal(xPost(path), null, path);
+});
+test("Instagram post pages are recognized with and without the author", () => {
+  for (const path of [
+    "/p/CxYz_1-AB/",
+    "/some.one/p/CxYz_1-AB/",
+    "/some.one/reel/CxYz_1-AB",
+    "/reels/CxYz_1-AB/",
+    "/p/CxYz_1-AB/comments/",
+  ])
+    assert.equal(instagramPost(path), true, path);
+  for (const path of ["/", "/some.one/", "/some.one/reels/", "/direct/inbox/"])
+    assert.equal(instagramPost(path), false, path);
 });
 test("Instagram post and reel permalinks stay accessible without unblocking feeds", () => {
   const reportedLink = new URL(

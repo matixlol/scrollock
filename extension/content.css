@@ -7,7 +7,53 @@ html:not([data-scrollock-unlocked])
   ) {
   display: none !important;
 }
+/* X's sidebar: news, trends and suggestions. Search and its filters stay. The
+   sidebarColumn rules are for X's older web app, main + aside for the 2026 one. */
+html:not([data-scrollock-unlocked])
+  :is(
+    [data-testid="sidebarColumn"] section[role="region"],
+    [data-testid="sidebarColumn"]
+      [aria-label]
+      > div
+      > :has(form[role="search"])
+      ~ :not(:has(a[href^="/search-advanced"])),
+    main
+      + aside
+      > div
+      > div
+      > :not(:has(form[role="search"], a[href^="/search-advanced"]))
+  ) {
+  display: none !important;
+}
 html:not([data-scrollock-unlocked]) [data-scrollock-feed] {
+  display: none !important;
+}
+/* X's 2026 web app places rows by their measured height and ignores rows with no
+   height, which would leave gaps. Collapse them to 1px instead. The animation
+   changes the height once more in case X starts measuring after the collapse. */
+html:not([data-scrollock-unlocked]) li[data-index][data-scrollock-feed] {
+  display: block !important;
+  visibility: hidden !important;
+  overflow: hidden !important;
+  min-height: 0 !important;
+  max-height: 1px;
+  padding: 0 !important;
+  border: 0 !important;
+  animation: scrollock-collapse 0.5s !important;
+}
+@keyframes scrollock-collapse {
+  from {
+    max-height: 2px;
+  }
+}
+/* YouTube comments: the preview that opens them, replies, and the loader for
+   further pages. content.js hides the comments themselves. */
+html:not([data-scrollock-unlocked])
+  :is(
+    #comment-teaser,
+    ytd-comment-thread-renderer #replies,
+    ytd-comment-thread-renderer ~ ytd-continuation-item-renderer
+  ) {
   display: none !important;
 }
 /* An opened short plays on its own: no feed to scroll or step through. */
