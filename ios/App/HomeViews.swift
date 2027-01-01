@@ -4,13 +4,14 @@ import SwiftUI
 /// The home screen: setup progress, then one icon per feed. Tapping a feed
 /// browses it without the feed; breaks, locking and app choices are in each
 /// feed's menu. Everything else is behind the gear. The search bar at the
-/// bottom finds Instagram and X profiles and opens them in the browser.
+/// bottom finds Instagram and X profiles, to open in the browser or pin here.
 struct HomeScreen: View {
   let model: AppModel
   let browse: (Site) -> Void
   @State private var showingSettings = false
   @State private var picking: Site?
   @State private var search = ProfileSearchModel { try await ProfileSearcher.search($0, on: $1) }
+  @State private var pinned = PinnedProfiles()
   @FocusState private var searchFocused: Bool
   @AppStorage("automationSetUp") private var automationSetUp = false
 
@@ -20,7 +21,7 @@ struct HomeScreen: View {
     NavigationStack {
       ScrollView {
         if searching {
-          ProfileSearchResults(search: search, open: openProfile)
+          ProfileSearchResults(search: search, pinned: pinned, open: openProfile)
             .padding(.horizontal)
             .padding(.bottom)
         } else {
@@ -30,6 +31,7 @@ struct HomeScreen: View {
               SetupBanner(progress: progress) { showingSettings = true }
             }
             IconsPanel(model: model, browse: browse) { picking = $0 }
+            PinnedProfilesPanel(pinned: pinned, open: openProfile)
             MessageList(model: model)
             BreakList(model: model)
             Text("Tap a feed to browse it without the feed. Touch and hold for breaks and apps.")
@@ -172,7 +174,7 @@ private struct BadgedIcon: View {
   }
 }
 
-private struct Panel<Content: View>: View {
+struct Panel<Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {

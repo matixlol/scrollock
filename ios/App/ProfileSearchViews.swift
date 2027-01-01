@@ -67,6 +67,7 @@ struct ProfileSearchBar: View {
 /// handle, then matching profiles from each site.
 struct ProfileSearchResults: View {
   let search: ProfileSearchModel
+  let pinned: PinnedProfiles
   let open: (URL) -> Void
 
   var body: some View {
@@ -84,7 +85,7 @@ struct ProfileSearchResults: View {
           DirectOpenRow(handles: handles, open: open)
         }
         ForEach(search.sections) { section in
-          SiteResults(section: section, open: open)
+          SiteResults(section: section, pinned: pinned, open: open)
         }
       }
     }
@@ -125,6 +126,7 @@ private struct DirectOpenRow: View {
 
 private struct SiteResults: View {
   let section: ProfileSearchModel.Section
+  let pinned: PinnedProfiles
   let open: (URL) -> Void
 
   private static let loginURLs: [Site: URL] = [
@@ -162,8 +164,11 @@ private struct SiteResults: View {
         VStack(spacing: 0) {
           ForEach(Array(section.results.prefix(5).enumerated()), id: \.element.id) { index, result in
             if index > 0 { Divider().padding(.leading, 72) }
-            Button { open(result.url) } label: { ProfileRow(result: result) }
-              .buttonStyle(RowButtonStyle())
+            HStack(spacing: 0) {
+              Button { open(result.url) } label: { ProfileRow(result: result) }
+                .buttonStyle(RowButtonStyle())
+              PinButton(result: result, pinned: pinned)
+            }
           }
         }
         .panel()
@@ -189,14 +194,7 @@ private struct ProfileRow: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      Avatar(url: result.avatarURL)
-        .frame(width: 44, height: 44)
-        .overlay(alignment: .bottomTrailing) {
-          SiteIcon(site: result.site, size: 17)
-            .padding(1.5)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 5.5, style: .continuous))
-            .offset(x: 4, y: 4)
-        }
+      ProfileAvatar(profile: result)
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 4) {
           Text(result.displayName.isEmpty ? result.username : result.displayName)
@@ -213,7 +211,7 @@ private struct ProfileRow: View {
       }
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 16)
+    .padding(.leading, 16)
     .padding(.vertical, 10)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
@@ -221,21 +219,62 @@ private struct ProfileRow: View {
   }
 }
 
-private struct Avatar: View {
-  let url: URL?
+/// Pins a result to the home screen, or unpins it.
+private struct PinButton: View {
+  let result: ProfileResult
+  let pinned: PinnedProfiles
 
   var body: some View {
-    AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
-      if let image = phase.image {
-        image.resizable().scaledToFill()
-      } else {
-        ZStack {
-          Color(.tertiarySystemFill)
-          Image(systemName: "person.fill").foregroundStyle(.tertiary)
+    let isPinned = pinned.contains(result)
+    Button { pinned.toggle(result) } label: {
+      Image(systemName: isPinned ? "pin.fill" : "pin")
+        .font(.system(size: 17, weight: .medium))
+        .foregroundStyle(isPinned ? Color.accentColor : .secondary)
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: 52, height: 64)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .sensoryFeedback(.selection, trigger: isPinned)
+    .accessibilityLabel("\(isPinned ? "Unpin" : "Pin") @\(result.username) on \(result.site.displayName)")
+  }
+}
+
+/// A profile's picture with its site's icon in the corner.
+struct ProfileAvatar: View {
+  let profile: ProfileResult
+  /// The picture if it's stored on the device; otherwise it loads from the site.
+  var saved: Data?
+  var size: CGFloat = 44
+
+  var body: some View {
+    picture
+      .frame(width: size, height: size)
+      .clipShape(Circle())
+      .overlay(alignment: .bottomTrailing) {
+        SiteIcon(site: profile.site, size: size * 0.39)
+          .padding(1.5)
+          .background(
+            Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: size * 0.125, style: .continuous))
+          .offset(x: 4, y: 4)
+      }
+  }
+
+  @ViewBuilder private var picture: some View {
+    if let image = saved.flatMap(UIImage.init(data:)) {
+      Image(uiImage: image).resizable().scaledToFill()
+    } else {
+      AsyncImage(url: profile.avatarURL, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
+        if let image = phase.image {
+          image.resizable().scaledToFill()
+        } else {
+          ZStack {
+            Color(.tertiarySystemFill)
+            Image(systemName: "person.fill").foregroundStyle(.tertiary)
+          }
         }
       }
     }
-    .clipShape(Circle())
   }
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 
 /// A profile found by the home screen's search bar.
-public struct ProfileResult: Equatable, Identifiable, Sendable {
+public struct ProfileResult: Codable, Equatable, Identifiable, Sendable {
   public var site: Site
   public var username: String
   public var displayName: String

@@ -201,3 +201,23 @@ private func result(_ site: Site, _ username: String) -> ProfileResult {
   await model.update()
   #expect(model.sections.allSatisfy { $0.status == .loaded && $0.results.map(\.username) == ["fast"] })
 }
+
+// MARK: - Pins
+
+@MainActor @Test func pinsSurviveRelaunchInOrderWithTheirPictures() throws {
+  let suite = "pins-\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let pinned = PinnedProfiles(defaults: defaults)
+  pinned.toggle(result(.x, "Nike"))
+  pinned.toggle(result(.instagram, "nike"))
+  pinned.toggle(result(.instagram, "adidas"))
+  pinned.setAvatar(Data([1, 2]), for: "instagram:nike")
+  // X changes the case of handles freely; it's still the same profile.
+  #expect(pinned.contains(result(.x, "nike")))
+  pinned.toggle(result(.x, "nike"))
+
+  let relaunched = PinnedProfiles(defaults: defaults)
+  #expect(relaunched.pins.map(\.id) == ["instagram:nike", "instagram:adidas"])
+  #expect(relaunched.pins.map(\.avatar) == [Data([1, 2]), nil])
+}
