@@ -221,3 +221,17 @@ private func result(_ site: Site, _ username: String) -> ProfileResult {
   #expect(relaunched.pins.map(\.id) == ["instagram:nike", "instagram:adidas"])
   #expect(relaunched.pins.map(\.avatar) == [Data([1, 2]), nil])
 }
+
+@MainActor @Test func movedPinsTakeTheTargetsPlaceAndStayThere() throws {
+  let suite = "pins-\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let pinned = PinnedProfiles(defaults: defaults)
+  for name in ["a", "b", "c", "d"] { pinned.toggle(result(.x, name)) }
+  pinned.move("x:a", to: "x:c")
+  #expect(pinned.pins.map(\.profile.username) == ["b", "c", "a", "d"])
+  pinned.move("x:d", to: "x:c")
+  #expect(pinned.pins.map(\.profile.username) == ["b", "d", "c", "a"])
+  pinned.move("x:gone", to: "x:b")
+  #expect(PinnedProfiles(defaults: defaults).pins.map(\.profile.username) == ["b", "d", "c", "a"])
+}

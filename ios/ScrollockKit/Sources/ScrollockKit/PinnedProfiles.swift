@@ -8,7 +8,7 @@ public struct PinnedProfile: Codable, Equatable, Identifiable, Sendable {
   public var id: String { profile.id }
 }
 
-/// The profiles pinned to the home screen, in the order they were pinned.
+/// The profiles pinned to the home screen, in display order. New pins go last.
 /// They stay on this device.
 @MainActor @Observable
 public final class PinnedProfiles {
@@ -31,6 +31,15 @@ public final class PinnedProfiles {
     } else {
       pins.append(PinnedProfile(profile: profile))
     }
+    save()
+  }
+
+  /// Moves a pin to where `target` is, shifting the pins in between.
+  public func move(_ id: PinnedProfile.ID, to target: PinnedProfile.ID) {
+    guard id != target, let from = pins.firstIndex(where: { $0.id == id }),
+      let to = pins.firstIndex(where: { $0.id == target })
+    else { return }
+    pins.insert(pins.remove(at: from), at: to)
     save()
   }
 
